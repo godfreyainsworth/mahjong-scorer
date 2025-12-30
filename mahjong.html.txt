@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Mah Jong Scorer</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mah Jong Scorer">
+
+<link rel="apple-touch-icon" href="icon.png">
+
+<style>
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  padding: 12px;
+  background: #f0f0f0;
+}
+
+.panel {
+  background: #f8f8f8;
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+h2 { margin-top: 0; }
+
+.tile {
+  display: inline-block;
+  padding: 10px 14px;
+  margin: 6px;
+  font-size: 20px;
+  border: 2px solid #444;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+  user-select: none;
+}
+
+.pung { background: #d8f5d0; }
+.chow { background: #d0e8ff; }
+.pair { background: #fff4c2; }
+.exposed { opacity: 0.5; border-style: dashed; }
+
+button {
+  padding: 10px 16px;
+  font-size: 16px;
+  margin-right: 8px;
+}
+
+button:disabled { opacity: 0.4; }
+
+#result { white-space: pre-wrap; font-size: 16px; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+}
+
+td, th {
+  border: 1px solid #888;
+  padding: 6px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="panel">
+  <h2>Your Hand</h2>
+  <div id="hand"></div>
+</div>
+
+<div class="panel">
+  <h2>Add Tiles</h2>
+  <div id="tiles"></div>
+</div>
+
+<div class="panel">
+  <strong>Flowers (1 point each):</strong>
+  <button onclick="flowers++">+</button>
+  <button onclick="flowers=Math.max(0,flowers-1)">−</button>
+  <span id="flowerCount">0</span>
+</div>
+
+<div class="panel">
+  <button onclick="scoreHand()" id="scoreBtn">Score Hand</button>
+  <button onclick="resetHand()">Clear Hand</button>
+</div>
+
+<div class="panel">
+  <strong>Legend:</strong><br>
+  <span class="tile pung">Pung</span>
+  <span class="tile chow">Chow</span>
+  <span class="tile pair">Pair</span>
+  <span class="tile exposed">Exposed</span>
+</div>
+
+<div class="panel">
+  <h2>Scoring</h2>
+  <pre id="result"></pre>
+</div>
+
+<div class="panel">
+  <h2>Score Sheet</h2>
+  <table>
+    <tr>
+      <th>Player</th><th>Total</th><th>+ / −</th>
+    </tr>
+    <tr>
+      <td><input value="East"></td>
+      <td id="p0">0</td>
+      <td><button onclick="applyScore(0)">Apply</button></td>
+    </tr>
+    <tr>
+      <td><input value="South"></td>
+      <td id="p1">0</td>
+      <td><button onclick="applyScore(1)">Apply</button></td>
+    </tr>
+    <tr>
+      <td><input value="West"></td>
+      <td id="p2">0</td>
+      <td><button onclick="applyScore(2)">Apply</button></td>
+    </tr>
+    <tr>
+      <td><input value="North"></td>
+      <td id="p3">0</td>
+      <td><button onclick="applyScore(3)">Apply</button></td>
+    </tr>
+  </table>
+</div>
+
+<script>
+const tiles = [
+  "B1","B2","B3","B4","B5","B6","B7","B8","B9",
+  "C1","C2","C3","C4","C5","C6","C7","C8","C9",
+  "D1","D2","D3","D4","D5","D6","D7","D8","D9",
+  "EW","SW","WW","NW","RD","GD","WD"
+];
+
+const symbols = {
+  B1:"🀐",B2:"🀑",B3:"🀒",B4:"🀓",B5:"🀔",B6:"🀕",B7:"🀖",B8:"🀗",B9:"🀘",
+  C1:"🀇",C2:"🀈",C3:"🀉",C4:"🀊",C5:"🀋",C6:"🀌",C7:"🀍",C8:"🀎",C9:"🀏",
+  D1:"🀙",D2:"🀚",D3:"🀛",D4:"🀜",D5:"🀝",D6:"🀞",D7:"🀟",D8:"🀠",D9:"🀡",
+  EW:"🀀",SW:"🀁",WW:"🀂",NW:"🀃",
+  RD:"🀄",GD:"🀅",WD:"🀆"
+};
+
+let hand = [];
+let highlights = [];
+let meldStates = {};
+let flowers = 0;
+let lastScore = 0;
+let totals = [0,0,0,0];
+
+function sortHand() {
+  const order = {B:1,C:2,D:3,E:4,S:4,W:4,R:4,G:4};
+  hand.sort((a,b)=>{
+    if (order[a[0]] !== order[b[0]]) return order[a[0]]-order[b[0]];
+    if (/^[BCD]/.test(a)) return a[1]-b[1];
+    return a.localeCompare(b);
+  });
+}
+
+function add(tile) {
+  if (hand.length>=14) return;
+  hand.push(tile);
+  sortHand();
+  render();
+}
+
+function remove(i) {
+  hand.splice(i,1);
+  render();
+}
+
+function resetHand() {
+  hand=[]; highlights=[]; meldStates={}; flowers=0;
+  document.getElementById("result").textContent="";
+  render();
+}
+
+function render() {
+  document.getElementById("flowerCount").textContent = flowers;
+  document.getElementById("scoreBtn").disabled = hand.length!==14;
+
+  const h=document.getElementById("hand");
+  h.innerHTML="";
+  hand.forEach((t,i)=>{
+    const d=document.createElement("div");
+    d.className="tile";
+    d.textContent=symbols[t];
+    d.onclick=()=>remove(i);
+    h.appendChild(d);
+  });
+
+  const t=document.getElementById("tiles");
+  t.innerHTML="";
+  tiles.forEach(x=>{
+    const d=document.createElement("div");
+    d.className="tile";
+    d.textContent=symbols[x];
+    d.onclick=()=>add(x);
+    t.appendChild(d);
+  });
+}
+
+function scoreHand() {
+  let score = 1; // base BMJA hand
+  let lines = ["Basic hand: 1 point"];
+
+  if (flowers>0) {
+    score += flowers;
+    lines.push("Flowers: +" + flowers + " points");
+  }
+
+  lastScore = score;
+  lines.push("");
+  lines.push("Hand score: " + score + " points");
+  document.getElementById("result").textContent = lines.join("\n");
+}
+
+function applyScore(player) {
+  totals[player] += lastScore;
+  document.getElementById("p"+player).textContent = totals[player];
+}
+render();
+</script>
+
+</body>
+</html>
